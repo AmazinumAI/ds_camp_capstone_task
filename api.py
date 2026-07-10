@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 # Local imports
-from config import SemanticSearchConfig as config
+from config import LLMConfig, SemanticSearchConfig
 from ds_capstone.data_loader import load_and_preprocess_data
 from ds_capstone.models import SearchOutput, SearchResultItem, SummaryOutput, TextInput
 from ds_capstone.search_index import FaissSearchHandler
@@ -17,14 +17,14 @@ from ds_capstone.vectorizer import TextVectorizer
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # type: ignore
     # This function is called before the application starts
-    app.state.summarizer_graph = SummarizerAgent("qwen3")
-    app.state.vectorizer = TextVectorizer(config.EMBEDDING_MODEL_NAME)
-    app.state.products_df = load_and_preprocess_data(config.PRODUCTS_CSV_PATH)
-    print(f"Loaded {len(app.state.products_df)} products from {config.PRODUCTS_CSV_PATH}")
+    app.state.summarizer_graph = SummarizerAgent(LLMConfig.MODEL_NAME)
+    app.state.vectorizer = TextVectorizer(SemanticSearchConfig.EMBEDDING_MODEL_NAME)
+    app.state.products_df = load_and_preprocess_data(SemanticSearchConfig.PRODUCTS_CSV_PATH)
+    print(f"Loaded {len(app.state.products_df)} products from {SemanticSearchConfig.PRODUCTS_CSV_PATH}")
 
     dimension = app.state.vectorizer.model.config.hidden_size
     app.state.search_index = FaissSearchHandler(dimension)
-    index_path = config.FAISS_INDEX_PATH
+    index_path = SemanticSearchConfig.FAISS_INDEX_PATH
 
     if app.state.search_index.load(index_path):
         print(f"Successfully loaded FAISS index from {index_path}")
@@ -62,7 +62,7 @@ async def read_root():  # type: ignore
 
 @app.post("/summarize/", response_model=SummaryOutput)
 async def summarize_text(input_data: TextInput, request: Request):  # type: ignore
-    summary = ...  #TODO: use summarizer_graph to summarize the input text
+    summary = request.app.state.summarizer_graph.execute(input_message=input_data.text)
     return SummaryOutput(summary=summary)
 
 
@@ -73,8 +73,8 @@ async def semantic_search(query: TextInput, request: Request):  # type: ignore
     search_index = request.app.state.search_index
     products_df = request.app.state.products_df
 
-    query_embedding = ...  #TODO: embed the query using vectorizer
-    distances, indices = ...  #TODO: search the index with query_embedding
+    query_embedding = vectorizer.embed([query.text], is_query=True)
+    distances, indices = search_index.search(query_embedding, k=5)
 
     results = []
     for i, (idx, score) in enumerate(zip(indices[0], distances[0])):

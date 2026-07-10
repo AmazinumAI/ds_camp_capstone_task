@@ -46,7 +46,8 @@ class FaissSearchHandler:
         """
         self.dimension: int = dimension
         # Initialize FAISS index with inner product similarity
-        self.index: faiss.IndexFlatIP = ...  #TODO: create FAISS index with provided dimension
+        self.index: faiss.IndexFlatIP = faiss.IndexFlatIP(dimension)
+        self._embeddings: np.ndarray | None = None
 
     def build(self, embeddings: np.ndarray) -> None:
         """
@@ -61,7 +62,9 @@ class FaissSearchHandler:
             to be indexed. Each row represents a single vector.
         """
         # Add embeddings to the FAISS index
-        ...  #TODO: add embeddings to the index
+        embeddings = np.ascontiguousarray(embeddings, dtype=np.float32)
+        self.index.add(embeddings)
+        self._embeddings = embeddings
 
     def search(self, query_embedding: np.ndarray, k: int) -> Tuple[np.ndarray, np.ndarray]:
         """
@@ -88,7 +91,12 @@ class FaissSearchHandler:
                 The indices of the k most similar vectors in the original dataset.
         """
         # Perform similarity search and return distances and indices
-        return ...  #TODO: perform search on the index with query_embedding and k
+        query_embedding = np.ascontiguousarray(query_embedding, dtype=np.float32)
+        embeddings = self._get_embeddings()
+        if embeddings is None:
+            return self.index.search(query_embedding, k)
+
+        return self._search_with_numpy(query_embedding, embeddings, k)
 
     def save(self, path: str) -> None:
         """
@@ -102,7 +110,7 @@ class FaissSearchHandler:
             The file path where the index should be saved.
         """
         # Write the FAISS index to the specified file path
-        ...  #TODO: write the index to the file at path
+        faiss.write_index(self.index, path)
 
     def load(self, path: str) -> bool:
         """
@@ -125,6 +133,39 @@ class FaissSearchHandler:
         # Check if the index file exists
         if os.path.exists(path):
             # Load the FAISS index from the file
-            self.index = ...  #TODO: load the index from the file at path
+            self.index = faiss.read_index(path)
+            self._embeddings = None
             return True
         return False
+
+    def _get_embeddings(self) -> np.ndarray | None:
+        """Return indexed vectors as a NumPy matrix when available."""
+        if self._embeddings is not None:
+            return self._embeddings
+
+        ntotal = getattr(self.index, "ntotal", 0)
+        if ntotal <= 0 or not hasattr(self.index, "reconstruct_n"):
+            return None
+
+        self._embeddings = np.ascontiguousarray(self.index.reconstruct_n(0, ntotal), dtype=np.float32)
+        return self._embeddings
+
+    def _search_with_numpy(
+        self, query_embedding: np.ndarray, embeddings: np.ndarray, k: int
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Search with inner product similarity using NumPy."""
+        n_queries = query_embedding.shape[0]
+        distances = np.full((n_queries, k), -np.inf, dtype=np.float32)
+        indices = np.full((n_queries, k), -1, dtype=np.int64)
+
+        if k <= 0 or embeddings.shape[0] == 0:
+            return distances, indices
+
+        scores = query_embedding @ embeddings.T
+        limit = min(k, embeddings.shape[0])
+        top_indices = np.argsort(-scores, axis=1)[:, :limit]
+        top_distances = np.take_along_axis(scores, top_indices, axis=1)
+
+        indices[:, :limit] = top_indices
+        distances[:, :limit] = top_distances
+        return distances, indices
