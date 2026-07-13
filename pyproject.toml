@@ -14,8 +14,7 @@ skip-string-normalization = true
 
 [tool.mypy]
 disallow_untyped_defs = true
-files = "ds_capstone/**/*.py"
-exclude = "^tests/"
+files = "src/ds_capstone/**/*.py"
 ignore_missing_imports = true
 
 [tool.isort]
