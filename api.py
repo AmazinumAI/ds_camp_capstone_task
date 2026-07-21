@@ -1,4 +1,5 @@
 # Standart library imports
+import os
 from contextlib import asynccontextmanager
 
 # Thirdparty imports
@@ -12,6 +13,9 @@ from ds_capstone.models import SearchOutput, SearchResultItem, SummaryOutput, Te
 from ds_capstone.search_index import FaissSearchHandler
 from ds_capstone.summarizer_graph import SummarizerAgent
 from ds_capstone.vectorizer import TextVectorizer
+
+# Fix OpenMP conflict on some Windows installations
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 
 @asynccontextmanager
@@ -62,7 +66,9 @@ async def read_root():  # type: ignore
 
 @app.post("/summarize/", response_model=SummaryOutput)
 async def summarize_text(input_data: TextInput, request: Request):  # type: ignore
-    summary = ...  #TODO: use summarizer_graph to summarize the input text
+    summary = request.app.state.summarizer_graph.execute(
+        input_message=input_data.text
+    )  # use summarizer_graph to summarize the input text
     return SummaryOutput(summary=summary)
 
 
@@ -73,8 +79,8 @@ async def semantic_search(query: TextInput, request: Request):  # type: ignore
     search_index = request.app.state.search_index
     products_df = request.app.state.products_df
 
-    query_embedding = ...  #TODO: embed the query using vectorizer
-    distances, indices = ...  #TODO: search the index with query_embedding
+    query_embedding = vectorizer.embed([query.text], is_query=True)  # embed the query using vectorizer
+    distances, indices = search_index.search(query_embedding, k=5)  # search the index with query_embedding
 
     results = []
     for i, (idx, score) in enumerate(zip(indices[0], distances[0])):
