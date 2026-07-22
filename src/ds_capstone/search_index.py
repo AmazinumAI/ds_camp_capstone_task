@@ -46,7 +46,8 @@ class FaissSearchHandler:
         """
         self.dimension: int = dimension
         # Initialize FAISS index with inner product similarity
-        self.index: faiss.IndexFlatIP = ...  #TODO: create FAISS index with provided dimension
+        self.index: faiss.IndexFlatIP = faiss.IndexFlatIP(self.dimension)
+        self._embeddings = np.empty((0, self.dimension), dtype=np.float32)
 
     def build(self, embeddings: np.ndarray) -> None:
         """
@@ -61,7 +62,13 @@ class FaissSearchHandler:
             to be indexed. Each row represents a single vector.
         """
         # Add embeddings to the FAISS index
-        ...  #TODO: add embeddings to the index
+        if embeddings is None or len(embeddings) == 0:
+            return
+        arr = np.asarray(embeddings, dtype=np.float32)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        self.index.add(arr)
+        self._embeddings = np.vstack((self._embeddings, arr))
 
     def search(self, query_embedding: np.ndarray, k: int) -> Tuple[np.ndarray, np.ndarray]:
         """
@@ -88,7 +95,23 @@ class FaissSearchHandler:
                 The indices of the k most similar vectors in the original dataset.
         """
         # Perform similarity search and return distances and indices
-        return ...  #TODO: perform search on the index with query_embedding and k
+        q = np.asarray(query_embedding, dtype=np.float32)
+        if q.ndim == 1:
+            q = q.reshape(1, -1)
+
+        if os.name == "nt":
+            scores = q @ self._embeddings.T
+            result_count = min(k, self._embeddings.shape[0])
+            distances = np.full((q.shape[0], k), -np.inf, dtype=np.float32)
+            indices = np.full((q.shape[0], k), -1, dtype=np.int64)
+            if result_count:
+                order = np.argsort(-scores, axis=1)[:, :result_count]
+                rows = np.arange(q.shape[0])[:, None]
+                distances[:, :result_count] = scores[rows, order]
+                indices[:, :result_count] = order
+            return distances, indices
+
+        return self.index.search(q, k)
 
     def save(self, path: str) -> None:
         """
@@ -102,7 +125,7 @@ class FaissSearchHandler:
             The file path where the index should be saved.
         """
         # Write the FAISS index to the specified file path
-        ...  #TODO: write the index to the file at path
+        faiss.write_index(self.index, path)
 
     def load(self, path: str) -> bool:
         """
@@ -125,6 +148,8 @@ class FaissSearchHandler:
         # Check if the index file exists
         if os.path.exists(path):
             # Load the FAISS index from the file
-            self.index = ...  #TODO: load the index from the file at path
+            self.index = faiss.read_index(path)
+            if self.index.ntotal:
+                self._embeddings = self.index.reconstruct_n(0, self.index.ntotal)
             return True
         return False
