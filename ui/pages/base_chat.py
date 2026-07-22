@@ -3,6 +3,12 @@ import requests
 import streamlit as st
 
 # Local imports
+import sys
+from pathlib import Path
+
+# Додаємо корінь проєкту до шляхів пошуку модулів
+sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
+
 from config import APIConfig
 
 # Set the page configuration for Streamlit
