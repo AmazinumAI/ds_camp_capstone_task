@@ -13,11 +13,14 @@ from ds_capstone.search_index import FaissSearchHandler
 from ds_capstone.summarizer_graph import SummarizerAgent
 from ds_capstone.vectorizer import TextVectorizer
 
+from config import LLMConfig
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # type: ignore
     # This function is called before the application starts
-    app.state.summarizer_graph = SummarizerAgent("qwen3")
+    app.state.summarizer_graph = SummarizerAgent(LLMConfig.MODEL_NAME)
+    
     app.state.vectorizer = TextVectorizer(config.EMBEDDING_MODEL_NAME)
     app.state.products_df = load_and_preprocess_data(config.PRODUCTS_CSV_PATH)
     print(f"Loaded {len(app.state.products_df)} products from {config.PRODUCTS_CSV_PATH}")
@@ -62,7 +65,10 @@ async def read_root():  # type: ignore
 
 @app.post("/summarize/", response_model=SummaryOutput)
 async def summarize_text(input_data: TextInput, request: Request):  # type: ignore
-    summary = ...  #TODO: use summarizer_graph to summarize the input text
+    # Get the initialized agent from the app state
+    agent = request.app.state.summarizer_graph
+    # Execute the agent on the user's input text
+    summary = agent.execute(input_message=input_data.text)
     return SummaryOutput(summary=summary)
 
 
@@ -73,8 +79,11 @@ async def semantic_search(query: TextInput, request: Request):  # type: ignore
     search_index = request.app.state.search_index
     products_df = request.app.state.products_df
 
-    query_embedding = ...  #TODO: embed the query using vectorizer
-    distances, indices = ...  #TODO: search the index with query_embedding
+    # Embed the query, passing is_query=True so the e5 model works optimally
+    query_embedding = vectorizer.embed([query.text], is_query=True)
+
+    # Search the FAISS index (e.g., getting top 5 results)
+    distances, indices = search_index.search(query_embedding, k=5)
 
     results = []
     for i, (idx, score) in enumerate(zip(indices[0], distances[0])):
