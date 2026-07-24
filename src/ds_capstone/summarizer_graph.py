@@ -72,7 +72,7 @@ class AgentState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
 
 
-@...  #TODO: define a tool function to get the current date
+@tool  #TODO: define a tool function to get the current date
 def get_current_date() -> str:
     """
     Get the current date in a human-readable format.
@@ -276,16 +276,16 @@ class SummarizerAgent:
         graph_builder = StateGraph(AgentState)
 
         # Add the main agent node that processes messages and generates responses
-        graph_builder...  #TODO: add node for sum_agent with name "agent"
+        # graph_builder...  #TODO: add node for sum_agent with name "agent"
 
         # Add the tools node that executes any requested tool calls
         tool_node = ToolNode(self.tools)
-        graph_builder...  #TODO: add node for tool_node with name "tools"
+        # graph_builder...  #TODO: add node for tool_node with name "tools"
 
         # Define the conversation flow edges
-        graph_builder...  #TODO: Start with the agent
-        graph_builder...  #TODO: Conditional routing from agent to either tools or end
-        graph_builder...  #TODO: Return to agent after tool execution
+        # graph_builder...  #TODO: Start with the agent
+        # graph_builder...  #TODO: Conditional routing from agent to either tools or end
+        # graph_builder...  #TODO: Return to agent after tool execution
 
         # Compile and return the executable graph
         return graph_builder.compile()
